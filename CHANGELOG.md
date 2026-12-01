@@ -1,10 +1,27 @@
 # Changelog
 
-## 1.3.0
+## 1.4.0
 
-> **Binaries follow.** Until the 1.3.0 zip is on the Releases page, build against the 1.2.0
-> library - it links with this header for every call except
-> `SetVirtualCursorControlledByGamepad()`.
+> **Binaries follow.** This header adds no new library functions, so it builds against the
+> 1.3.0 library as it is. The new fields are filled in by the OnePlay platform, not your
+> build.
+
+- **New: `safeArea`** in `OpcSessionInfo` (`OpcInsets`: left, top, right, bottom). How far
+  in from each edge a phone's camera cutout, rounded corners or gesture bar hides your
+  picture, in pixels at your render resolution, letterboxing already accounted for. All
+  zero means everything is visible. C++: `GetSafeArea()`.
+- **New event: `OPC_EVENT_SAFE_AREA_CHANGED` (11)**, when `safeArea` moves.
+- **New: `rttMs`**, the round trip from the server to the player's device in
+  milliseconds. 0 means not known. It moves constantly and raises no event.
+- **New: `sessionId`**, the play session's id for your logs and crash reports. Not a
+  secret. Empty when nobody is connected.
+
+Additive: `OpcSessionInfo` is still the same size (the new fields use reserved space), so
+a game built against 1.0 to 1.3 keeps working unchanged. Such a game may now receive event
+11, which, like any type it does not know, it should ignore. On a OnePlay server older
+than 1.4 the new fields are zero or empty.
+
+## 1.3.0
 
 - **New: `SetVirtualCursorControlledByGamepad(bool)`**
   (`OpcSetVirtualCursorControlledByGamepad` in C). Call it with `true` when your game hides
@@ -28,8 +45,6 @@ Additive: a game built against 1.0 or 1.1 keeps working unchanged.
 
 ## 1.1.0
 
-> **Binaries follow.** Until the 1.1.0 zip is on the Releases page, build against the 1.0.2
-> library as before - it links with this header for every call except `SetCursorVisible()`.
 > The changes to existing calls below reach your game from the OnePlay platform itself, with
 > no rebuild.
 

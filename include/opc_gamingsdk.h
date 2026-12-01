@@ -1,6 +1,6 @@
 /**
  * opc_gamingsdk.h
- * OnePlay Gaming SDK  -  v1.2
+ * OnePlay Gaming SDK  -  v1.4
  *
  * Lets your game find out what device the player is actually on, and ask the OnePlay
  * platform to do things the game cannot do itself.
@@ -149,6 +149,8 @@
  *      8  OPC_EVENT_GAMEPAD_DISCONNECTED
  *      9  OPC_EVENT_KEYBOARD_SHOWN
  *     10  OPC_EVENT_KEYBOARD_HIDDEN         the player can dismiss it themselves
+ *     11  OPC_EVENT_SAFE_AREA_CHANGED       safeArea moved: a phone rotated, a notch.
+ *                                           Since 1.4
  */
 
 #ifndef OPC_GAMINGSDK_H
@@ -158,7 +160,7 @@
 #include <stdint.h>
 
 #define OPC_SDK_VERSION_MAJOR 1
-#define OPC_SDK_VERSION_MINOR 3
+#define OPC_SDK_VERSION_MINOR 4
 #define OPC_SDK_VERSION_PATCH 0
 
 #if defined(_WIN32)
@@ -255,6 +257,27 @@ typedef struct OpcResolution {
   int32_t height;             /* 0 when not known. */
 } OpcResolution;
 
+/* How far in from each edge of your picture the player cannot fully see or reach it.
+ * Since 1.4.
+ *
+ * In pixels of serverResolution - the resolution you render at - so you can use them as
+ * they are: keep HUD, buttons and text at least this far from each edge. A phone's camera
+ * cutout, rounded corners and the system's gesture bar are what usually put values here.
+ *
+ * Already worked out against the way the player's app shows your picture. If the picture
+ * is letterboxed and the cutout falls on a black bar, the inset on that edge is 0, because
+ * nothing of yours is under it.
+ *
+ * All zero means the whole picture is safe - or that the player's app did not say, which
+ * every desktop, TV and browser player, and older phone apps, do not. Lay out for zero
+ * and you get the layout you have today. */
+typedef struct OpcInsets {
+  int32_t left;
+  int32_t top;
+  int32_t right;
+  int32_t bottom;
+} OpcInsets;
+
 /* Everything we know about the current session.
  *
  * Anything we were not told is left at zero - an empty string, a 0x0 resolution,
@@ -292,7 +315,25 @@ typedef struct OpcSessionInfo {
   /* What kind of input this player is actually sending. Observed, not assumed. */
   OpcInputMode    inputMode;
 
-  uint8_t reserved[60];             /* Room for future fields. Ignore.          */
+  /* Since 1.4. An older OnePlay host leaves all three at zero / empty. */
+
+  OpcInsets       safeArea;         /* Keep UI inside this. See OpcInsets.       */
+                                    /* OPC_EVENT_SAFE_AREA_CHANGED when it moves. */
+
+  int32_t         rttMs;            /* Round trip from this server to the player's
+                                     * device and back, in milliseconds. 0 when
+                                     * not known. Like bitrateKbps it moves all
+                                     * the time and raises no event: re-read it,
+                                     * and smooth it before showing a player.   */
+
+  char sessionId[37];               /* Identifies this play session to OnePlay.
+                                     * The same for the whole session, empty when
+                                     * nobody is connected. Not a secret and not
+                                     * the player's identity: put it in your logs
+                                     * and crash reports, and quote it to OnePlay
+                                     * support so we can find the session.       */
+
+  uint8_t reserved[3];              /* Room for future fields. Ignore.          */
 } OpcSessionInfo;
 
 /* =========================================================================== */
@@ -350,7 +391,10 @@ typedef enum OpcEventType {
   OPC_EVENT_GAMEPAD_CONNECTED     = 7,
   OPC_EVENT_GAMEPAD_DISCONNECTED  = 8,
   OPC_EVENT_KEYBOARD_SHOWN        = 9,   /* On-screen keyboard came up.         */
-  OPC_EVENT_KEYBOARD_HIDDEN       = 10   /* Player dismissed it.                */
+  OPC_EVENT_KEYBOARD_HIDDEN       = 10,  /* Player dismissed it.                */
+
+  /* Display, since 1.4 */
+  OPC_EVENT_SAFE_AREA_CHANGED     = 11   /* session->safeArea moved.            */
 } OpcEventType;
 
 typedef struct OpcEvent {
@@ -618,6 +662,11 @@ namespace opc {
     /** What kind of input this player is actually sending. */
     static OpcInputMode GetInputMode() {
       return GetSessionInfo().inputMode;
+    }
+
+    /** Where to keep your UI, in your own render pixels. All zero: the whole picture. Since 1.4. */
+    static OpcInsets GetSafeArea() {
+      return GetSessionInfo().safeArea;
     }
 
     /** Optional. The handler is called on a OnePlay thread - see its declaration. */

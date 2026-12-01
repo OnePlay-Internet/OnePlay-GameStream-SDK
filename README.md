@@ -8,7 +8,7 @@ the player's phone, tablet, TV, browser or laptop. The game sees an ordinary Win
 desktop, so on its own it cannot tell a phone from a television, and it has no way to raise
 a phone's on-screen keyboard. This SDK answers those questions.
 
-**Version 1.0.2** · Windows x64 · C and C++
+**Version 1.4.0** · Windows x64 · C and C++
 
 ---
 
@@ -20,6 +20,8 @@ a phone's on-screen keyboard. This SDK answers those questions.
 | **Who is playing?** | Device type, OS, screen resolution, orientation, frame rate, bitrate, and what inputs they have |
 | **Show a keyboard** | Raises the on-screen keyboard on the player's own device |
 | **Open a link** | Opens a URL in the browser on the player's device |
+| **Keep the HUD visible** | How far in from each edge a phone's camera cutout or gesture bar hides your picture |
+| **Network and support** | Round trip time to the player, and a session id for your logs |
 | **Tell me when things change** | One event handler for the whole session |
 
 ---
@@ -173,6 +175,48 @@ void OnPlayerQuit() {
 - **The reason is optional**, at most 256 bytes of UTF-8. The player's app may show it.
 - **Nothing reports back.** Do not wait for the stream to end; carry on quitting.
 
+### Keeping your HUD clear of a phone's cutout
+
+On a phone, part of your picture can sit under the camera cutout, a rounded corner or the
+gesture bar. `safeArea` says how much, per edge:
+
+```cpp
+const OpcInsets safe = opc::GamingSdk::GetSafeArea();   // or GetSessionInfo().safeArea
+
+// Lay out your HUD inside this rectangle.
+const int left   = safe.left;
+const int top    = safe.top;
+const int right  = info.serverResolution.width  - safe.right;
+const int bottom = info.serverResolution.height - safe.bottom;
+```
+
+- **Pixels at your own render resolution** (`serverResolution`), ready to use as they are.
+- **Letterboxing is already accounted for.** A cutout over a black bar gives 0 on that
+  edge, because nothing of yours is under it.
+- **All zero is the normal case**: desktop, TV and browser players, and phone apps that do
+  not report it yet. Laying out for zero gives you the layout you have today.
+- **`OPC_EVENT_SAFE_AREA_CHANGED`** fires when it moves (the phone rotates, a foldable
+  opens). Re-read `safeArea` then.
+
+### Round trip time and session id
+
+```cpp
+const OpcSessionInfo info = opc::GamingSdk::GetSessionInfo();
+
+if (info.rttMs > 0) {
+    ShowPing(Smooth(info.rttMs));   // moves all the time; smooth before showing it
+}
+
+LogToCrashReporter("oneplay_session", info.sessionId);   // empty when nobody is connected
+```
+
+- **`rttMs`** is the round trip from the server to the player's device, in milliseconds.
+  0 means not known. It raises no event: read it when you need it.
+- **`sessionId`** names the play session to OnePlay. Put it in your logs and crash reports
+  and quote it to OnePlay support. It is not a secret and not the player's identity. It is
+  empty when nobody is connected, and can be empty during a session too.
+- On a OnePlay server older than 1.4 all three are zero or empty.
+
 ### Reacting to changes
 
 ```cpp
@@ -267,6 +311,7 @@ what arrives.
 | `SetCursorVisible(visible)` | Show or hide the cursor on the player's screen. Since 1.1 |
 | `TerminateStream(reason)` | End the player's session, e.g. when they quit. Check `OPC_CAP_TERMINATE_STREAM` first. Since 1.2 |
 | `SetVirtualCursorControlledByGamepad(controlled)` | Tell the player's app your game is drawing a gamepad-driven pointer of its own. Since 1.3 |
+| `GetSafeArea()` | Shorthand for `GetSessionInfo().safeArea`: edges to keep your UI clear of. Since 1.4 |
 | `RegisterStreamEventCallback(cb, ctx)` | One handler for every session event |
 | `UnregisterStreamEventCallback()` | Stop delivery |
 
